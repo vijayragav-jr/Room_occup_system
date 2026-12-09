@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ECO-WATT 2.0 — Dynamic Smart Energy Conservation Dashboard</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: #0f172a;
+      --panel-2: #111d35;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(800px 420px at 85% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+        radial-gradient(700px 380px at 10% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 18px;
+    }
+
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      display: grid; place-items: center; font-size: 22px; color: #04131c;
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.35);
+    }
+    .brand h1 { font-size: 19px; font-weight: 800; letter-spacing: 0.4px; }
+    .brand p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(148, 163, 184, 0.1); border: 1px solid var(--border); color: var(--muted);
+    }
+    .pill.live { background: var(--green-soft); border-color: rgba(16,185,129,0.5); color: #34d399; }
+    .pill.sim { background: var(--cyan-soft); border-color: rgba(56,189,248,0.5); color: #7dd3fc; }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .pill.live .dot, .pill.sim .dot { animation: pulse 1.4s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    button {
+      font-family: inherit; cursor: pointer; border-radius: 10px;
+      padding: 9px 14px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid var(--border); transition: all 0.16s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #03150e; border: none;
+    }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-ghost { background: #16223a; color: var(--text); }
+    .btn-ghost:hover { background: #1e2e4f; border-color: var(--border-hi); }
+    .btn-danger { background: var(--red-soft); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+
+    /* Layout Grids */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 0.95fr;
+      gap: 16px;
+    }
+    .mid-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+    }
+    .bot-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      .top-grid, .mid-grid, .bot-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.9px; color: var(--muted);
+    }
+
+    .chip {
+      font-size: 10.5px; padding: 3px 8px; border-radius: 6px;
+      background: #16223a; color: #cbd5e1; letter-spacing: 0.4px;
+    }
+
+    /* Radar Canvas */
+    #radarCanvas {
+      width: 100%; height: 220px; border-radius: 12px;
+      background: #070e1c; border: 1px solid #1a2942; display: block;
+    }
+
+    /* Hero Load & OLED Mirror */
+    .hero-box {
+      display: flex; align-items: center; gap: 16px;
+      padding: 12px; border-radius: 12px;
+      background: #0a1222; border: 1px solid #1a2942;
+    }
+    .bulb {
+      width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 28px;
+      transition: all 0.25s ease;
+    }
+    .bulb.on {
+      background: radial-gradient(circle, #fef3c7 0%, #f59e0b 75%);
+      box-shadow: 0 0 32px rgba(245, 158, 11, 0.55);
+      border: 2px solid #fde68a;
+    }
+    .bulb.off {
+      background: var(--green-soft);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.2);
+      border: 2px solid rgba(16, 185, 129, 0.45);
+    }
+    .hero-title { font-size: 21px; font-weight: 800; letter-spacing: 0.3px; }
+    .hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+    /* Virtual 0.96" OLED Mirror */
+    .oled-frame {
+      background: #04070d;
+      border: 2px solid #263859;
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-family: "Courier New", Consolas, monospace;
+      color: #67e8f9;
+      font-size: 12.5px;
+      line-height: 1.48;
+      box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.12);
+    }
+    .oled-line-top {
+      border-bottom: 1px solid rgba(103, 232, 249, 0.45);
+      padding-bottom: 4px; margin-bottom: 5px;
+      display: flex; justify-content: space-between; font-weight: 700;
+    }
+
+    /* Countdown */
+    .countdown-box {
+      display: none; flex-direction: column; gap: 6px;
+      background: rgba(245, 158, 11, 0.09);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 9px 12px; border-radius: 10px;
+    }
+    .countdown-box.show { display: flex; }
+    .track { height: 8px; border-radius: 999px; background: #17233b; overflow: hidden; position: relative; }
+    .fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+
+    /* Sensor Mini Cards */
+    .sensor-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mini-box {
+      background: #0a1222; border: 1px solid #1a2942; border-radius: 11px;
+      padding: 11px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .mini-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .mini-val { font-size: 22px; font-weight: 800; }
+    .badge {
+      display: inline-block; align-self: flex-start;
+      padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+    }
+    .badge.ok { background: var(--green-soft); color: #34d399; }
+    .badge.warn { background: var(--amber-soft); color: #fbbf24; }
+    .badge.idle { background: rgba(148,163,184,0.14); color: var(--muted); }
+    .badge.cyan { background: var(--cyan-soft); color: #38bdf8; }
+
+    /* Dynamic Tuning Controls */
+    .mode-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .mode-btn {
+      padding: 11px 8px; background: #142038; color: var(--muted);
+      border: 1px solid var(--border); text-align: center;
+    }
+    .mode-btn:hover { color: var(--text); border-color: var(--border-hi); }
+    .mode-btn.act-auto { background: var(--green-soft); border-color: var(--green); color: #34d399; }
+    .mode-btn.act-on { background: var(--amber-soft); border-color: var(--amber); color: #fbbf24; }
+    .mode-btn.act-off { background: var(--red-soft); border-color: var(--red); color: #f87171; }
+
+    .slider-group {
+      display: flex; flex-direction: column; gap: 6px;
+      background: #0a1222; border: 1px solid #1a2942; padding: 11px 13px; border-radius: 11px;
+    }
+    .slider-top {
+      display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600;
+    }
+    .slider-top span:last-child { color: #38bdf8; font-weight: 800; }
+    input[type="range"] {
+      width: 100%; accent-color: #10b981; cursor: pointer;
+    }
+
+    /* LED Mirror */
+    .led-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .led-pill {
+      display: flex; align-items: center; gap: 10px;
+      background: #0a1222; border: 1px solid #1a2942; padding: 9px 12px; border-radius: 10px;
+      font-size: 12px;
+    }
+    .led-dot { width: 13px; height: 13px; border-radius: 50%; background: #26344d; transition: 0.2s; }
+    .led-dot.w-on { background: #fff; box-shadow: 0 0 14px #fff, 0 0 22px #fde68a; }
+    .led-dot.r-on { background: #ef4444; box-shadow: 0 0 14px #ef4444; }
+
+    /* Energy Impact */
+    .preset-row { display: flex; gap: 7px; flex-wrap: wrap; }
+    .preset-btn {
+      padding: 6px 10px; font-size: 11.5px; background: #142038; color: var(--muted);
+    }
+    .preset-btn.active { background: var(--cyan-soft); border-color: var(--cyan); color: #7dd3fc; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .kpi {
+      background: #0a1222; border: 1px solid #1a2942; border-radius: 11px; padding: 12px;
+    }
+    .kpi .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .kpi .v { font-size: 22px; font-weight: 800; margin-top: 4px; color: #34d399; }
+
+    /* Chart & Log */
+    #chartCanvas {
+      width: 100%; height: 195px; border-radius: 11px;
+      background: #0a1222; border: 1px solid #1a2942; display: block;
+    }
+    .log-box {
+      height: 195px; overflow-y: auto;
+      background: #0a1222; border: 1px solid #1a2942; border-radius: 11px;
+      padding: 10px 12px; font-family: Consolas, monospace; font-size: 11.5px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .log-line { color: #cbd5e1; line-height: 1.4; }
+    .log-line .t { color: #64748b; margin-right: 6px; }
+    .log-line.on { color: #fcd34d; }
+    .log-line.save { color: #34d399; }
+    .log-line.cmd { color: #7dd3fc; }
+
+    footer {
+      text-align: center; font-size: 11.5px; color: var(--muted); padding: 4px 0 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">⚡</div>
+        <div>
+          <h1>ECO-WATT 2.0</h1>
+          <p>Dynamic Smart Occupancy-Based Energy Conservation Dashboard · ESP32 Live Telemetry</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span id="connPill" class="pill"><span class="dot"></span><span id="connLabel">WAITING FOR ESP32</span></span>
+        <span id="pktBadge" class="chip" style="padding:7px 10px;">0 pkts</span>
+        <button id="connectBtn" class="btn-primary">Connect ESP32 (USB)</button>
+        <button id="csvBtn" class="btn-ghost" onclick="exportCSV()">Export CSV</button>
+      </div>
+    </header>
+
+    <!-- Top Row: Live Radar + Occupancy Hero + OLED Mirror -->
+    <section class="top-grid">
+      <div class="card">
+        <div class="card-head">
+          <span>Live Dual-Sensor Room Radar</span>
+          <span class="chip">PIR Cone + Ultrasonic Beam</span>
+        </div>
+        <canvas id="radarCanvas" width="460" height="220"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Occupancy &amp; Load Status</span>
+          <span id="modeChip" class="chip">AUTO</span>
+        </div>
+        <div class="hero-box">
+          <div id="bulbIcon" class="bulb off">🌿</div>
+          <div>
+            <div id="heroTitle" class="hero-title" style="color:#34d399;">ROOM EMPTY</div>
+            <div id="heroSub" class="hero-sub">Load: <strong>OFF</strong> · Energy Saving Mode</div>
+          </div>
+        </div>
+        <div id="countdownBox" class="countdown-box">
+          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:#fbbf24;">
+            <span>Vacancy Auto-Off Countdown</span>
+            <span id="cdText">3s</span>
+          </div>
+          <div class="track">
+            <div id="cdBar" class="fill" style="width:100%; background:#f59e0b;"></div>
+          </div>
+        </div>
+        <div class="sensor-pair">
+          <div class="mini-box">
+            <span class="mini-label">PIR · GPIO 27</span>
+            <span id="pirText" class="mini-val" style="color:var(--muted);">IDLE</span>
+            <span id="pirBadge" class="badge idle">NO MOTION</span>
+          </div>
+          <div class="mini-box">
+            <span class="mini-label">Ultrasonic · 25/33</span>
+            <span id="usText" class="mini-val" style="color:var(--cyan);">FAR</span>
+            <span id="usBadge" class="badge idle">OUT OF RANGE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Live 0.96" OLED Mirror</span>
+          <span class="chip">I2C 0x3C · 21/22</span>
+        </div>
+        <div class="oled-frame">
+          <div class="oled-line-top">
+            <span>ECO-WATT 2.0</span>
+            <span id="oledMode">[AUTO]</span>
+          </div>
+          <div id="oledL1">ROOM : EMPTY</div>
+          <div id="oledL2">LIGHT: OFF</div>
+          <div id="oledL3">PIR:NO   US:FAR</div>
+          <div id="oledL4" style="margin-top:4px; color:#34d399;">ENERGY SAVING MODE</div>
+        </div>
+        <div class="led-row">
+          <div class="led-pill">
+            <span id="wLedDot" class="led-dot"></span>
+            <div>
+              <strong>White LED</strong>
+              <div style="font-size:10.5px; color:var(--muted);">GPIO 14 · <span id="wLedTxt">OFF</span></div>
+            </div>
+          </div>
+          <div class="led-pill">
+            <span id="rLedDot" class="led-dot r-on"></span>
+            <div>
+              <strong>Red LED</strong>
+              <div style="font-size:10.5px; color:var(--muted);">GPIO 26 · <span id="rLedTxt">ON</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mid Row: Dynamic Live Controls + Energy Conservation Calculator -->
+    <section class="mid-grid">
+      <div class="card">
+        <div class="card-head">
+          <span>Dynamic ESP32 Live Controls</span>
+          <span class="chip">Two-Way USB Sync</span>
+        </div>
+        <div class="mode-row">
+          <button id="mAuto" class="mode-btn act-auto" onclick="sendCmd('AUTO')">AUTO MODE</button>
+          <button id="mOn" class="mode-btn" onclick="sendCmd('MAN_ON')">MANUAL ON</button>
+          <button id="mOff" class="mode-btn" onclick="sendCmd('MAN_OFF')">MANUAL OFF</button>
+        </div>
+        <div class="slider-group">
+          <div class="slider-top">
+            <span>Ultrasonic Detection Range (Live ESP32 Threshold)</span>
+            <span id="threshVal">80 cm</span>
+          </div>
+          <input id="threshSlider" type="range" min="20" max="200" step="5" value="80" oninput="onThreshSlide(this.value)" onchange="pushThresh(this.value)" />
+        </div>
+        <div class="slider-group">
+          <div class="slider-top">
+            <span>Vacancy Auto-Off Timer (Live ESP32 Timeout)</span>
+            <span id="timeoutVal">3 sec</span>
+          </div>
+          <input id="timeoutSlider" type="range" min="2" max="30" step="1" value="3" oninput="onTimeoutSlide(this.value)" onchange="pushTimeout(this.value)" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Dynamic Energy Savings Estimator</span>
+          <span id="wattChip" class="chip">60W Room Load</span>
+        </div>
+        <div class="preset-row">
+          <button class="preset-btn" onclick="setWatts(20, this)">20W LED</button>
+          <button class="preset-btn active" onclick="setWatts(60, this)">60W Light</button>
+          <button class="preset-btn" onclick="setWatts(120, this)">120W Classroom</button>
+          <button class="preset-btn" onclick="setWatts(1500, this)">1500W AC</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="k">Energy Saved Ratio</div>
+            <div id="kpiPct" class="v">100%</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Est. Energy Saved</div>
+            <div id="kpiWh" class="v">0.000 Wh</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Est. CO₂ Avoided</div>
+            <div id="kpiCo2" class="v" style="color:#7dd3fc;">0.00 g</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Saved / Active Time</div>
+            <div id="kpiTime" class="v" style="font-size:18px; color:#fbbf24;">0s / 0s</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Row: Live Telemetry Chart + Event Log -->
+    <section class="bot-grid">
+      <div class="card">
+        <div class="card-head">
+          <span>Real-Time Multi-Sensor Telemetry Timeline</span>
+          <span class="chip">Blue: Distance · Amber: Load ON · Green: PIR</span>
+        </div>
+        <canvas id="chartCanvas" width="720" height="195"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Live System Event Log</span>
+          <button class="btn-ghost" style="padding:3px 10px; font-size:11px;" onclick="clearLog()">Clear</button>
+        </div>
+        <div id="logBox" class="log-box">
+          <div class="log-line"><span class="t">[LIVE]</span>1) Upload ECO_WATT_2_0.ino &nbsp;2) Close Arduino Serial Monitor &nbsp;3) Click "Connect ESP32 (USB)" to stream real-time sensor data.</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      ECO-WATT 2.0 · ESP32 DevModule · HW-416A PIR (GPIO 27) + HC-SR04 Ultrasonic (GPIO 25/33) + SSD1306 OLED (GPIO 21/22)
+    </footer>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    let port = null, reader = null, writer = null;
+    let isConnected = false;
+    let packetCount = 0;
+    let loadWatts = 60;
+
+    let state = {
+      mode: 'AUTO',
+      occupied: 0,
+      load: 0,
+      pir: 0,
+      pirRaw: 0,
+      dist: 999,
+      near: 0,
+      countdown: -1,
+      thresh: 80,
+      timeout: 3
+    };
+
+    let lastLoad = -1, lastMode = '';
+    let onSec = 0, offSec = 0;
+    let history = [];
+    let csvRows = [['Timestamp', 'Mode', 'RoomOccupied', 'LoadON', 'PIR', 'DistanceCm', 'ThresholdCm', 'TimeoutSec']];
+    const MAX_HIST = 90;
+
+    function addLog(msg, cls = '') {
+      const box = $('logBox');
+      const ts = new Date().toTimeString().slice(0, 8);
+      const el = document.createElement('div');
+      el.className = 'log-line ' + cls;
+      el.innerHTML = `<span class="t">[${ts}]</span>${msg}`;
+      box.appendChild(el);
+      while (box.children.length > 80) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearLog() { $('logBox').innerHTML = ''; }
+
+    function setWatts(w, btn) {
+      loadWatts = w;
+      $('wattChip').textContent = `${w}W Room Load`;
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      updateEnergyCards();
+    }
+
+    function onThreshSlide(v) { $('threshVal').textContent = `${v} cm`; }
+    function onTimeoutSlide(v) { $('timeoutVal').textContent = `${v} sec`; }
+
+    function pushThresh(v) {
+      state.thresh = parseInt(v, 10);
+      sendCmd(`THRESH:${state.thresh}`);
+      addLog(`Detection range set to ${state.thresh} cm`, 'cmd');
+      renderUI();
+    }
+
+    function pushTimeout(v) {
+      state.timeout = parseInt(v, 10);
+      sendCmd(`TIMEOUT:${state.timeout}`);
+      addLog(`Auto-off timeout set to ${state.timeout}s`, 'cmd');
+      renderUI();
+    }
+
+    function updateEnergyCards() {
+      const total = onSec + offSec;
+      const pct = total > 0 ? Math.round((offSec / total) * 100) : 100;
+      const wh = (offSec / 3600) * loadWatts;
+      const co2g = (wh / 1000) * 700; // ~0.7 kg CO2 per kWh grid average
+      $('kpiPct').textContent = `${pct}%`;
+      $('kpiWh').textContent = `${wh.toFixed(3)} Wh`;
+      $('kpiCo2').textContent = `${co2g.toFixed(2)} g`;
+      $('kpiTime').textContent = `${offSec}s / ${onSec}s`;
+    }
+
+    setInterval(() => {
+      if (!isConnected) return;
+      if (state.load) onSec++;
+      else offSec++;
+      updateEnergyCards();
+    }, 1000);
+
+    function renderUI() {
+      const isAuto = state.mode === 'AUTO';
+      const isManOn = state.mode === 'MAN_ON';
+      const isManOff = state.mode === 'MAN_OFF';
+      const loadOn = !!state.load;
+
+      $('modeChip').textContent = isAuto ? 'AUTO' : (isManOn ? 'MANUAL ON' : 'MANUAL OFF');
+      $('mAuto').className = 'mode-btn' + (isAuto ? ' act-auto' : '');
+      $('mOn').className = 'mode-btn' + (isManOn ? ' act-on' : '');
+      $('mOff').className = 'mode-btn' + (isManOff ? ' act-off' : '');
+
+      // Sync sliders if ESP32 reports different value
+      if (document.activeElement !== $('threshSlider')) {
+        $('threshSlider').value = state.thresh;
+        $('threshVal').textContent = `${state.thresh} cm`;
+      }
+      if (document.activeElement !== $('timeoutSlider')) {
+        $('timeoutSlider').value = state.timeout;
+        $('timeoutVal').textContent = `${state.timeout} sec`;
+      }
+
+      // Hero
+      const bulb = $('bulbIcon');
+      if (loadOn) {
+        bulb.className = 'bulb on'; bulb.textContent = '💡';
+        $('heroTitle').textContent = isAuto ? 'ROOM OCCUPIED' : 'MANUAL OVERRIDE';
+        $('heroTitle').style.color = '#fbbf24';
+        $('heroSub').innerHTML = `Load: <strong style="color:#fbbf24">ON</strong> · ${
+          isAuto ? (state.countdown >= 0 ? 'Counting down to auto-off' : 'Presence confirmed') : 'Forced ON'
+        }`;
+      } else {
+        bulb.className = 'bulb off'; bulb.textContent = '🌿';
+        $('heroTitle').textContent = isAuto ? 'ROOM EMPTY' : 'MANUAL OVERRIDE';
+        $('heroTitle').style.color = '#34d399';
+        $('heroSub').innerHTML = `Load: <strong>OFF</strong> · ${isAuto ? 'Energy Saving Mode' : 'Forced OFF'}`;
+      }
+
+      // Countdown
+      if (isAuto && loadOn && state.countdown >= 0) {
+        $('countdownBox').classList.add('show');
+        $('cdText').textContent = `${state.countdown}s`;
+        const maxT = Math.max(1, state.timeout);
+        $('cdBar').style.width = Math.max(0, Math.min(100, (state.countdown / maxT) * 100)) + '%';
+      } else {
+        $('countdownBox').classList.remove('show');
+      }
+
+      // PIR & Ultrasonic
+      if (state.pir) {
+        $('pirText').textContent = 'ACTIVE'; $('pirText').style.color = '#fbbf24';
+        $('pirBadge').textContent = state.pirRaw ? 'MOTION NOW' : 'RECENT LATCH';
+        $('pirBadge').className = 'badge warn';
+      } else {
+        $('pirText').textContent = 'IDLE'; $('pirText').style.color = 'var(--muted)';
+        $('pirBadge').textContent = 'NO MOTION'; $('pirBadge').className = 'badge idle';
+      }
+
+      if (state.dist < 400) {
+        $('usText').textContent = `${state.dist} cm`;
+        $('usText').style.color = state.near ? '#34d399' : '#38bdf8';
+        $('usBadge').textContent = state.near ? 'NEAR (IN ZONE)' : 'FAR (> THRESH)';
+        $('usBadge').className = state.near ? 'badge ok' : 'badge cyan';
+      } else {
+        $('usText').textContent = 'FAR'; $('usText').style.color = 'var(--muted)';
+        $('usBadge').textContent = 'NO OBJECT'; $('usBadge').className = 'badge idle';
+      }
+
+      // OLED Mirror
+      $('oledMode').textContent = isAuto ? '[AUTO]' : (isManOn ? '[MAN ON]' : '[MAN OFF]');
+      $('oledL1').textContent = isAuto ? `ROOM : ${state.occupied ? 'OCCUPIED' : 'EMPTY'}` : 'MODE : MANUAL OVERRIDE';
+      $('oledL2').textContent = `LIGHT: ${loadOn ? 'ON' : 'OFF'}`;
+      $('oledL3').textContent = `PIR:${state.pir ? 'YES ' : 'NO  '} US:${state.dist < 400 ? state.dist + 'cm' : 'FAR'}`;
+      if (isManOn) $('oledL4').textContent = 'STATUS: FORCED ON';
+      else if (isManOff) $('oledL4').textContent = 'STATUS: FORCED OFF';
+      else if (!state.occupied) $('oledL4').textContent = 'ENERGY SAVING MODE';
+      else if (state.countdown >= 0) $('oledL4').textContent = `AUTO OFF IN: ${state.countdown}s`;
+      else $('oledL4').textContent = 'STATUS: PRESENCE OK';
+
+      // LED Mirror
+      const redOn = isAuto && !loadOn;
+      $('wLedDot').className = 'led-dot' + (loadOn ? ' w-on' : '');
+      $('wLedTxt').textContent = loadOn ? 'ON' : 'OFF';
+      $('rLedDot').className = 'led-dot' + (redOn ? ' r-on' : '');
+      $('rLedTxt').textContent = redOn ? 'ON' : 'OFF';
+
+      // Transition logs
+      if (lastMode && lastMode !== state.mode) {
+        addLog(`Mode switched to ${state.mode.replace('_', ' ')}`, 'cmd');
+      }
+      if (lastLoad !== -1 && lastLoad !== state.load) {
+        if (state.load) addLog(isAuto ? 'Dual-sensor verified → ROOM OCCUPIED, Load ON' : 'Manual Override → Load ON', 'on');
+        else addLog(isAuto ? 'Vacancy timeout → ROOM EMPTY, Energy Saving Mode' : 'Manual Override → Load OFF', 'save');
+      }
+      lastMode = state.mode; lastLoad = state.load;
+
+      // Record telemetry
+      history.push({ dist: Math.min(200, state.dist), load: state.load, pir: state.pir });
+      if (history.length > MAX_HIST) history.shift();
+      if (isConnected) {
+        csvRows.push([new Date().toISOString(), state.mode, state.occupied, state.load, state.pir, state.dist, state.thresh, state.timeout]);
+        if (csvRows.length > 2000) csvRows.splice(1, 1);
+      }
+      drawChart();
+    }
+
+    // ===== Animated Room Radar =====
+    let radarAngle = 0;
+    function drawRadar() {
+      const c = $('radarCanvas');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      const cx = w / 2, cy = h - 22;
+      const maxR = h - 38;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Room light glow if Load ON
+      if (state.load) {
+        const g = ctx.createRadialGradient(cx, 35, 5, cx, 60, w * 0.55);
+        g.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
+        g.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // PIR 120-degree cone
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, maxR, -Math.PI * 0.83, -Math.PI * 0.17);
+      ctx.closePath();
+      ctx.fillStyle = state.pir ? 'rgba(245, 158, 11, 0.18)' : 'rgba(148, 163, 184, 0.05)';
+      ctx.fill();
+      ctx.strokeStyle = state.pir ? 'rgba(245, 158, 11, 0.65)' : 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Concentric distance rings (50, 100, 150, 200 cm)
+      [50, 100, 150, 200].forEach(cm => {
+        const r = (cm / 200) * maxR;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI, 0);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(`${cm}cm`, cx + r - 24, cy - 4);
+      });
+
+      // Dynamic Threshold arc
+      const tr = (Math.min(200, state.thresh) / 200) * maxR;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, tr, Math.PI, 0);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+
+      // Expanding ultrasonic sonar pulse
+      radarAngle = (radarAngle + 0.025) % 1;
+      const pr = radarAngle * maxR;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr, -Math.PI * 0.62, -Math.PI * 0.38);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - radarAngle) * 0.7})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Detected object dot
+      if (state.dist < 200) {
+        const objR = (state.dist / 200) * maxR;
+        const ox = cx, oy = cy - objR;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = state.near ? 'rgba(16, 185, 129, 0.28)' : 'rgba(56, 189, 248, 0.25)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(ox, oy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = state.near ? '#34d399' : '#38bdf8';
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`${state.dist} cm`, ox + 12, oy + 4);
+      }
+
+      // Sensor Hub base
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(cx - 34, cy - 2, 68, 16);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('ESP32 HUB', cx - 27, cy + 10);
+
+      requestAnimationFrame(drawRadar);
+    }
+
+    // ===== Telemetry Timeline Chart =====
+    function drawChart() {
+      const c = $('chartCanvas');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#18253d'; ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      if (history.length > 1) {
+        const sx = w / (MAX_HIST - 1);
+        for (let i = 0; i < history.length; i++) {
+          if (history[i].load) {
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.13)';
+            ctx.fillRect(i * sx, 0, sx + 1, h);
+          }
+        }
+      }
+
+      // Threshold line
+      const ty = h - (Math.min(200, state.thresh) / 200) * (h - 24) - 12;
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.8)';
+      ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(w, ty); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#34d399'; ctx.font = '11px sans-serif';
+      ctx.fillText(`Threshold: ${state.thresh} cm`, 8, ty - 5);
+
+      if (history.length > 1) {
+        const sx = w / (MAX_HIST - 1);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        history.forEach((p, i) => {
+          const x = i * sx;
+          const y = h - (p.dist / 200) * (h - 24) - 12;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        history.forEach((p, i) => {
+          if (p.pir) {
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(i * sx, h - 7, 4, 5);
+          }
+        });
+      }
+    }
+
+    // ===== Web Serial (100% Real-Time ESP32 USB Stream) =====
+    async function connectSerial() {
+      if (!('serial' in navigator)) {
+        alert('Please open this page in Google Chrome or Microsoft Edge for real-time USB Web Serial.');
+        return;
+      }
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        isConnected = true;
+        packetCount = 0;
+        $('pktBadge').textContent = '0 pkts';
+        $('connPill').className = 'pill live';
+        $('connLabel').textContent = 'ESP32 LIVE (USB)';
+        $('connectBtn').textContent = 'Disconnect';
+        $('connectBtn').className = 'btn-danger';
+        addLog('Connected to ESP32 over USB (115200 baud) — streaming live hardware data.', 'cmd');
+
+        const enc = new TextEncoderStream();
+        enc.readable.pipeTo(port.writable);
+        writer = enc.writable.getWriter();
+
+        const dec = new TextDecoderStream();
+        port.readable.pipeTo(dec.writable);
+        reader = dec.readable.getReader();
+
+        let buf = '';
+        while (isConnected) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += value;
+          const lines = buf.split('\n');
+          buf = lines.pop();
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (line.startsWith('DATA:')) {
+              try {
+                state = { ...state, ...JSON.parse(line.slice(5)) };
+                packetCount++;
+                $('pktBadge').textContent = `${packetCount} pkts`;
+                renderUI();
+              } catch {}
+            }
+          }
+        }
+      } catch (e) {
+        addLog('USB error: ' + e.message + ' (Make sure Arduino IDE Serial Monitor is CLOSED!)', 'on');
+        disconnectSerial();
+      }
+    }
+
+    async function disconnectSerial() {
+      isConnected = false;
+      try { if (reader) await reader.cancel(); } catch {}
+      try { if (writer) writer.releaseLock(); } catch {}
+      try { if (port) await port.close(); } catch {}
+      port = reader = writer = null;
+      $('connPill').className = 'pill';
+      $('connLabel').textContent = 'WAITING FOR ESP32';
+      $('connectBtn').textContent = 'Connect ESP32 (USB)';
+      $('connectBtn').className = 'btn-primary';
+    }
+
+    async function sendCmd(cmd) {
+      if (isConnected && writer) {
+        await writer.write(cmd + '\n');
+      } else {
+        addLog('Connect your ESP32 via USB first to send live commands.');
+      }
+    }
+
+    function exportCSV() {
+      const content = csvRows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([content], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'eco-watt-2-0-telemetry.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      addLog('Exported live telemetry CSV log.', 'cmd');
+    }
+
+    $('connectBtn').addEventListener('click', () => isConnected ? disconnectSerial() : connectSerial());
+
+    renderUI();
+    requestAnimationFrame(drawRadar);
+  </script>
+</body>
+</html>
