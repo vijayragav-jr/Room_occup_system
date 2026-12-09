@@ -283,6 +283,16 @@
     .log-line.save { color: #34d399; }
     .log-line.cmd { color: #7dd3fc; }
 
+    /* MySQL History Table */
+    .table-wrap {
+      max-height: 220px; overflow-y: auto;
+      background: #0a1222; border: 1px solid #1a2942; border-radius: 11px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 11px; text-align: left; border-bottom: 1px solid #162238; }
+    th { position: sticky; top: 0; background: #101b33; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.6px; }
+    td { color: #cbd5e1; font-family: Consolas, monospace; }
+
     footer {
       text-align: center; font-size: 11.5px; color: var(--muted); padding: 4px 0 8px;
     }
@@ -300,6 +310,7 @@
       </div>
       <div class="actions">
         <span id="connPill" class="pill"><span class="dot"></span><span id="connLabel">WAITING FOR ESP32</span></span>
+        <span id="dbPill" class="pill"><span class="dot"></span><span id="dbLabel">MYSQL: OFFLINE</span></span>
         <span id="pktBadge" class="chip" style="padding:7px 10px;">0 pkts</span>
         <button id="connectBtn" class="btn-primary">Connect ESP32 (USB)</button>
         <button id="csvBtn" class="btn-ghost" onclick="exportCSV()">Export CSV</button>
@@ -466,6 +477,35 @@
       </div>
     </section>
 
+    <!-- Persistent MySQL History Table -->
+    <section class="card">
+      <div class="card-head">
+        <span>Persistent MySQL Observed History (eco_watt_db.occupancy_history)</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span id="dbCountChip" class="chip">0 saved rows</span>
+          <button class="btn-ghost" style="padding:4px 10px; font-size:11px;" onclick="loadDbHistory()">Refresh from MySQL</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Timestamp (MySQL)</th>
+              <th>Mode</th>
+              <th>Room</th>
+              <th>Load</th>
+              <th>PIR</th>
+              <th>Distance</th>
+            </tr>
+          </thead>
+          <tbody id="dbTableBody">
+            <tr><td colspan="7" style="color:var(--muted); text-align:center; padding:16px;">Run EcoWattMySQLServer.java in Eclipse IDE to persist &amp; load MySQL history.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <footer>
       ECO-WATT 2.0 · ESP32 DevModule · HW-416A PIR (GPIO 27) + HC-SR04 Ultrasonic (GPIO 25/33) + SSD1306 OLED (GPIO 21/22)
     </footer>
@@ -478,6 +518,12 @@
     let isConnected = false;
     let packetCount = 0;
     let loadWatts = 60;
+
+    // MySQL Java Backend (Eclipse IDE)
+    const API_BASE = 'http://localhost:8080/api';
+    let dbOnline = false;
+    let lastDbPushTime = 0;
+    const DB_PUSH_INTERVAL_MS = 2000;
 
     let state = {
       mode: 'AUTO',
@@ -640,6 +686,7 @@
       $('rLedTxt').textContent = redOn ? 'ON' : 'OFF';
 
       // Transition logs
+      const stateChanged = (lastMode !== '' && lastMode !== state.mode) || (lastLoad !== -1 && lastLoad !== state.load);
       if (lastMode && lastMode !== state.mode) {
         addLog(`Mode switched to ${state.mode.replace('_', ' ')}`, 'cmd');
       }
@@ -655,6 +702,13 @@
       if (isConnected) {
         csvRows.push([new Date().toISOString(), state.mode, state.occupied, state.load, state.pir, state.dist, state.thresh, state.timeout]);
         if (csvRows.length > 2000) csvRows.splice(1, 1);
+
+        // Persist to MySQL via Java JDBC server (on state change or every 2s)
+        const nowMs = Date.now();
+        if (dbOnline && (stateChanged || (nowMs - lastDbPushTime >= DB_PUSH_INTERVAL_MS))) {
+          lastDbPushTime = nowMs;
+          persistToMySQL(state);
+        }
       }
       drawChart();
     }
@@ -887,10 +941,78 @@
       addLog('Exported live telemetry CSV log.', 'cmd');
     }
 
+    // ===== Pure Java + MySQL (JDBC) Persistence Client =====
+    async function checkDbHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        if (res.ok) {
+          if (!dbOnline) {
+            dbOnline = true;
+            $('dbPill').className = 'pill live';
+            $('dbLabel').textContent = 'MYSQL: LIVE';
+            addLog('Connected to Java + MySQL persistence server (localhost:8080).', 'save');
+            loadDbHistory();
+          }
+          return;
+        }
+      } catch {}
+      if (dbOnline) {
+        dbOnline = false;
+        $('dbPill').className = 'pill';
+        $('dbLabel').textContent = 'MYSQL: OFFLINE';
+      }
+    }
+
+    async function persistToMySQL(s) {
+      try {
+        const res = await fetch(`${API_BASE}/log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: s.mode,
+            occupied: s.occupied,
+            load: s.load,
+            pir: s.pir,
+            dist: s.dist,
+            thresh: s.thresh,
+            timeout: s.timeout
+          })
+        });
+        if (res.ok) loadDbHistory();
+      } catch {}
+    }
+
+    async function loadDbHistory() {
+      try {
+        const res = await fetch(`${API_BASE}/history`);
+        if (!res.ok) return;
+        const rows = await res.json();
+        $('dbCountChip').textContent = `${rows.length} recent rows`;
+        const tbody = $('dbTableBody');
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted); text-align:center; padding:14px;">Connected to MySQL — waiting for live ESP32 data to persist...</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.slice(0, 25).map(r => `
+          <tr>
+            <td>#${r.id}</td>
+            <td>${r.time}</td>
+            <td>${r.mode}</td>
+            <td style="color:${r.occupied ? '#fbbf24' : '#34d399'}">${r.occupied ? 'OCCUPIED' : 'EMPTY'}</td>
+            <td style="color:${r.load ? '#fbbf24' : '#94a3b8'}">${r.load ? 'ON' : 'OFF'}</td>
+            <td>${r.pir ? 'YES' : 'NO'}</td>
+            <td>${r.dist < 400 ? r.dist + ' cm' : 'FAR'}</td>
+          </tr>
+        `).join('');
+      } catch {}
+    }
+
     $('connectBtn').addEventListener('click', () => isConnected ? disconnectSerial() : connectSerial());
 
     renderUI();
     requestAnimationFrame(drawRadar);
+    checkDbHealth();
+    setInterval(checkDbHealth, 5000);
   </script>
 </body>
 </html>
